@@ -419,7 +419,7 @@
     at(600, () => FX.sound.pop());
     SPLASH_WORDS.forEach((_, i) => at(700 + i * 280, () => FX.sound.tick()));
     if (pair.length) at(2350, () => { FX.sound.boing(); overlay.classList.add("bumped"); });
-    runners.forEach((_, i) => at(2300 + i * 450, () => FX.sound.meow((CATS.pets[i] && CATS.pets[i].pitch) || 1)));
+    runners.forEach((_, i) => at(2300 + i * 450, () => { const p = CATS.pets[i] || {}; FX.sound.meow(p.pitch || 1, CATS.soundOf(p)); }));
 
     let leaving = false;
     const leave = () => {

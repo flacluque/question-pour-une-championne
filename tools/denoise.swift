@@ -2,7 +2,8 @@
 // 1. Apprend le « profil » du bruit de fond sur des passages sans le son.
 // 2. Soustraction spectrale : chaque fréquence est atténuée selon ce qu'elle contient de bruit.
 // 3. Ne garde que la bande utile, puis coupe tout ce qui reste entre les passages forts.
-// Usage : swift tools/denoise.swift <entrée.wav> <sortie.wav> <début> <fin> <bruit début-fin,...> [force 2.5] [bande 350-7500]
+// Usage : swift tools/denoise.swift <entrée.wav> <sortie.wav> <début> <fin> <bruit début-fin,...> [force 2.5] [bande 350-7500] [noharm]
+// « noharm » : pour un son soufflé ou rauque (sans note nette), on ne garde pas que les harmoniques.
 // Exemple : swift tools/denoise.swift full.wav miaou.wav 6.60 7.28 "6.30-6.58,7.30-7.60"
 import Foundation
 import AVFoundation
@@ -16,6 +17,7 @@ let noiseRanges = a[5].split(separator: ",").map { r -> (Double, Double) in
 }
 let strength = Float(a.count > 6 ? Double(a[6])! : 2.5)
 let band = (a.count > 7 ? a[7] : "350-7500").split(separator: "-").map { Float($0)! }
+let harmonic = !(a.count > 8 && a[8] == "noharm")
 
 // ---------- lecture ----------
 let file = try AVAudioFile(forReading: URL(fileURLWithPath: a[1]))
@@ -62,8 +64,8 @@ noise = noise.map { $0 / max(count, 1) }
 noise = (0..<bins).map { k in let lo = max(0, k - 2), hi = min(bins - 1, k + 2); return noise[lo...hi].reduce(0, +) / Float(hi - lo + 1) }
 
 // ---------- hauteur de la note (pour ne garder que ses harmoniques) ----------
-// Autocorrélation normalisée entre 300 et 1300 Hz ; on prend le premier pic proche du meilleur (évite l'octave du dessous)
-let minLag = Int(sr / 1300), maxLag = Int(sr / 300)
+// Autocorrélation normalisée entre 220 et 1300 Hz ; on prend le premier pic proche du meilleur (évite l'octave du dessous)
+let minLag = Int(sr / 1300), maxLag = Int(sr / 220)
 func pitch(_ st: Int) -> (Float, Float) {
   let L = 1536
   var seg = [Float](repeating: 0, count: L + maxLag + 2)
@@ -110,12 +112,12 @@ while s < end {
   let sm = (0..<bins).map { k -> Float in let lo = max(0, k - 1), hi = min(bins - 1, k + 1); return gain[lo...hi].reduce(0, +) / Float(hi - lo + 1) }
   prevGain = gain
   // Masque harmonique : on ne garde que la note du chat et ses harmoniques, le bruit entre elles disparaît
-  let (f0, voicing) = pitch(s)
+  let (f0, voicing) = harmonic ? pitch(s) : (0, 0)
   var sm2 = sm
   for k in 0..<bins {
     let f = Float(k) * binHz
-    var mask: Float = 0.08
-    if voicing > 0.45 && f0 > 0 {
+    var mask: Float = harmonic ? 0.08 : 1
+    if harmonic && voicing > 0.45 && f0 > 0 {
       let h = max(1, (f / f0).rounded())
       let d = abs(f - h * f0), w = max(2.2 * binHz, 0.07 * f0)
       mask = f < f0 * 0.75 ? 0 : max(0.04, exp(-2 * (d / w) * (d / w)))

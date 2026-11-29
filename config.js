@@ -38,8 +38,9 @@ window.QUIZ_CONFIG = {
     },
   ],
   // Les chats qui se baladent sur le site. "secret" : le message qui s'affiche après 5 clics sur le chat.
+  // "sound" : son(s) du miaou (un au hasard si plusieurs) ; sans "sound", c'est le miaou commun. "pitch" : plus aigu (> 1) ou plus grave (< 1).
   pets: [
-    { name: "Blanche", head: "img/blanche.png", pitch: 1.15, secret: "Je suis la reine Blanche, prosterne toi" },
+    { name: "Blanche", head: "img/blanche.png", pitch: 1, sound: ["sounds/blanche-1.m4a", "sounds/blanche-2.m4a"], secret: "Je suis la reine Blanche, prosterne toi" },
     { name: "Seven", head: "img/seven.png", pitch: 0.9, secret: "Elles sont où mes croquettes bordel ?" },
   ],
 };

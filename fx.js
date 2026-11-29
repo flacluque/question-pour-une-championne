@@ -319,6 +319,8 @@
 
   window.FX = {
     sound,
+    // Charge un son à l'avance (au premier geste, l'audio n'étant pas permis avant)
+    preload(url) { ["pointerdown", "keydown"].forEach(ev => window.addEventListener(ev, () => loadSample(url), { once: true, passive: true })); },
     music: musicApi,
     confetti, confettiFrom,
     reduceMotion,

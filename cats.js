@@ -14,11 +14,13 @@
   let layer = null, cats = [], raf = 0, last = 0, calm = false, started = false, lastMeow = 0;
   let chase = null, nextChase = now() + rand(30000, 50000);
 
+  // Le son du miaou d'un chat : le sien (un au hasard s'il en a plusieurs), sinon le miaou commun
+  const soundOf = p => (Array.isArray(p.sound) ? p.sound[(Math.random() * p.sound.length) | 0] : p.sound) || null;
   function meow(c, force = false) {
     if (calm) return; // pas de miaou pendant les questions
     if (!force && now() - lastMeow < 1400) return;
     lastMeow = now();
-    FX.sound.meow(c.p.pitch || 1, c.p.sound);
+    FX.sound.meow(c.p.pitch || 1, soundOf(c.p));
   }
   function play(c, cls) {
     c.img.classList.remove(cls); void c.img.offsetWidth; c.img.classList.add(cls);
@@ -220,7 +222,7 @@
       });
     });
     meow(a, true);
-    setTimeout(() => { if (!calm) FX.sound.meow((b.p.pitch || 1) * 1.05); }, 350);
+    setTimeout(() => { if (!calm) FX.sound.meow((b.p.pitch || 1) * 1.05, soundOf(b.p)); }, 350);
     FX.confetti(mx + a.s / 2, my + a.s / 2, { count: 30, spread: 1.6, power: 0.6 });
   }
   function steer(c, tx, ty, speed, dt) {
@@ -320,6 +322,7 @@
     layer.className = "pets";
     document.body.prepend(layer);
     cats = pets.map(make);
+    pets.forEach(p => [].concat(p.sound || []).forEach(FX.preload));
     cats.forEach((c, i) => enter(c, i % 2 === 0));
     raf = requestAnimationFrame(step);
     addEventListener("resize", () => {
@@ -334,5 +337,6 @@
     calm(on) { calm = !!on; if (calm && chase) endChase(); },
     chase() { if (started && !calm) startChase(); }, // lance une poursuite tout de suite (pratique pour tester)
     pets,
+    soundOf,
   };
 })();
