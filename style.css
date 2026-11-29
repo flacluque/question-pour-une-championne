@@ -786,3 +786,4 @@ body.zoom-flying .q-head .host .head { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .photo.armed > img, .photo.armed > video, .bomb-badge, .boom-flash, .boom-smoke, .scorch-smoke i, .photo.destroyed { animation: none !important; }
 }
+.kind-tag.warn { background: var(--bad-soft); color: var(--bad); white-space: normal; }

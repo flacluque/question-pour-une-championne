@@ -163,18 +163,28 @@
   function quizLink(id) { return location.origin + location.pathname + "#quiz-" + id; }
 
   // Réduit les grosses photos de téléphone avant l'envoi (max 1600 px, JPEG).
+  // Réduit la photo et la convertit en JPEG. Les formats que tous les navigateurs ne savent pas afficher
+  // (HEIC / HEIF de l'iPhone, TIFF…) sont toujours convertis ; si c'est impossible, on renvoie null.
+  const WEB_IMAGE = /^image\/(jpeg|png|webp|gif)$/;
   async function shrinkImage(file) {
+    const web = WEB_IMAGE.test(file.type);
     try {
-      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return file;
-      const bmp = await createImageBitmap(file);
-      const max = 1600, scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
-      if (scale === 1 && file.size < 1.5e6) return file;
+      // createImageBitmap d'abord ; sinon une balise <img> (Safari sait y lire le HEIC)
+      const bmp = await createImageBitmap(file).catch(() => new Promise((res, rej) => {
+        const url = URL.createObjectURL(file), im = new Image();
+        im.onload = () => { res(im); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+        im.onerror = () => { URL.revokeObjectURL(url); rej(new Error("illisible")); };
+        im.src = url;
+      }));
+      const bw = bmp.naturalWidth || bmp.width, bh = bmp.naturalHeight || bmp.height;
+      const max = 1600, scale = Math.min(1, max / Math.max(bw, bh));
+      if (web && (file.type === "image/gif" || (scale === 1 && file.size < 1.5e6))) return file;
       const c = document.createElement("canvas");
-      c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+      c.width = Math.round(bw * scale); c.height = Math.round(bh * scale);
       c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
       const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
-      return blob || file;
-    } catch { return file; }
+      return blob || (web ? file : null);
+    } catch { return web ? file : null; }
   }
   function authHint(error) {
     const m = String(error && (error.message || error.code) || "");
@@ -705,6 +715,8 @@
     if (effect === "zoom") fx.style.setProperty("--focus", (d.focus_x ?? 50) + "% " + (d.focus_y ?? 45) + "%");
     const m = media(path, { alt: answered ? "Photo de la question" : "Photo mystère", preview: !isVideo(path) });
     if (isVideo(path)) { m.controls = true; m.loop = true; m.muted = kindOf(q) !== "blindtest"; }
+    // Si l'appareil n'arrive pas à afficher la photo, on le dit au lieu de laisser un cadre vide
+    m.addEventListener("error", () => fx.replaceWith(el("p", { class: "notice err", text: "Cette photo ne s'affiche pas sur cet appareil. Préviens l'auteur du quiz pour qu'il la remplace." })));
     fx.append(m);
     if (!answered && effect !== "none") fx.append(el("span", { class: "prompt-badge", text: effect === "zoom" ? "Zoom ×3" : "Flouté" }));
     return fx;
@@ -1391,6 +1403,8 @@
         (q.photo_path || q.prompt_media) ? media(q.photo_path || q.prompt_media, { cls: "thumb", preview: true }) : el("div", { class: "thumb", text: "sans photo" }),
         el("div", { class: "meta" },
           el("span", { class: "kind-tag", text: KINDS[kindOf(q)].label + (kindOf(q) === "blindtest" ? (answerKind(q) === "text" ? " · réponse libre" : " · choix") : "") + (qData(q).destroy != null ? " · 💣" : "") }),
+          [q.prompt_media, q.photo_path].some(p => /\.(heic|heif|tiff?)$/i.test(p || ""))
+            ? el("span", { class: "kind-tag warn", text: "⚠️ Photo au format HEIC : elle ne s'affiche pas sur Android ni Chrome, remplace-la" }) : null,
           el("p", { class: "q", text: (i + 1) + ". " + q.question }),
           el("p", { class: "a", text: "✓ " + correctText(q) + (kindOf(q) === "slider" && num(qData(q).tol) ? " (±" + withUnit(num(qData(q).tol), qData(q).unit) + ")" : "") })),
         el("div", { class: "acts" },
@@ -1786,9 +1800,14 @@
     }
     state.uploading = true; render();
     const blob = video || audio ? file : await shrinkImage(file);
+    if (!blob) {
+      state.uploading = false; render();
+      toast("Ce format de photo (" + (fileExt || file.type || "inconnu").toUpperCase() + ") ne s'affiche pas sur tous les téléphones. Ouvre l'admin dans Safari, ou exporte la photo en JPEG, puis réessaie.");
+      return;
+    }
     const ext = video ? (VIDEO_EXT.includes(fileExt) ? fileExt : "mp4")
       : audio ? (AUDIO_EXT.includes(fileExt) ? fileExt : "mp3")
-      : blob.type === "image/jpeg" ? "jpg" : (fileExt || "jpg");
+      : blob.type === "image/jpeg" ? "jpg" : blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : blob.type === "image/gif" ? "gif" : "jpg";
     const path = crypto.randomUUID() + "." + ext;
     const contentType = blob.type || file.type
       || (video ? (ext === "mov" ? "video/quicktime" : "video/" + ext) : audio ? (ext === "mp3" ? "audio/mpeg" : ext === "m4a" ? "audio/mp4" : "audio/" + ext) : "image/jpeg");
